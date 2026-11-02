@@ -52,7 +52,7 @@ public class GameService {
             Game game = em.find(Game.class, gameId);
 
             if (game == null) {
-                throw new NoSuchElementException(
+                throw new ApiException(404,
                         "Spillet blev ikke fundet."
                 );
             }
@@ -82,7 +82,7 @@ public class GameService {
         Game game = getGameForUser(gameId, userId);
 
         if (monkeyService.isChallengeActive(gameId)) {
-            throw new IllegalStateException(
+            throw new ApiException(409,
                     "Abeudfordringen skal afsluttes først."
             );
         }
