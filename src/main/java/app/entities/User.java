@@ -28,6 +28,9 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column
+    private Integer age;
+
     @OneToMany(mappedBy = "user")
     private List<Game> games = new ArrayList<>();
 
