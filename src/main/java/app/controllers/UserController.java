@@ -2,6 +2,7 @@ package app.controllers;
 
 import app.dtos.UserDTO;
 import app.exeption.ApiException;
+import app.security.JwtUtil;
 import app.service.UserService;
 import io.javalin.http.Context;
 
@@ -31,6 +32,7 @@ public class UserController {
     }
 
     public void login(Context ctx) {
+
         LoginRequest request =
                 ctx.bodyAsClass(LoginRequest.class);
 
@@ -39,38 +41,44 @@ public class UserController {
                 request.password
         );
 
-        ctx.req().getSession(true).setAttribute(
-                "userId",
-                user.getId()
+        String token = JwtUtil.generateToken(
+                user.getId(),
+                user.getUsername(),
+                "USER"
         );
 
-        ctx.json(user);
+        ctx.json(new LoginResponse(token, user));
     }
 
-    public void logout(Context ctx) {
-        var session = ctx.req().getSession(false);
+    public static class LoginResponse {
 
-        if (session != null) {
-            session.invalidate();
+        public String token;
+        public UserDTO user;
+
+        public LoginResponse(String token, UserDTO user) {
+            this.token = token;
+            this.user = user;
         }
+    }
 
+
+    public void logout(Context ctx) {
         ctx.status(204);
     }
 
-public void getCurrentUser(Context ctx) {
-    Integer userId = ctx.sessionAttribute("userId");
+    public void getCurrentUser(Context ctx) {
 
-    if (userId == null) {
-        throw new ApiException(
-                401,
-                "Du skal være logget ind"
-        );
+        UserDTO user = ctx.attribute("user");
+
+        if (user == null) {
+            throw new ApiException(
+                    401,
+                    "Du skal være logget ind"
+            );
+        }
+
+        ctx.json(user);
     }
-
-    UserDTO user = userService.getUserById(userId);
-
-    ctx.json(user);
-}
 
     public static class LoginRequest {
         public String username;

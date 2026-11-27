@@ -25,9 +25,9 @@ POST http://localhost:7070/users/register
 Content-Type: application/json
 
 {
-  "username": "Clark Kent",
-  "password": "Kryptonit",
-  "email": "Super@man.com"
+  "username": "test5",
+  "password": "w124r",
+  "email": "test@5.com"
 }
 
 
@@ -38,8 +38,8 @@ POST http://localhost:7070/users/login
 Content-Type: application/json
 
 {
-  "username": "Barry Allen",
-  "password": "The@Flash.com"
+  "email": "The@Flash.com",
+  "password": "Lingting"
 }
 
 ###

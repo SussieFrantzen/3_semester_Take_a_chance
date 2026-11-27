@@ -18,6 +18,7 @@ public class AccessController {
     }
 
     public void accessHandler(Context ctx) {
+
         if (ctx.routeRoles().isEmpty()) {
             return;
         }
