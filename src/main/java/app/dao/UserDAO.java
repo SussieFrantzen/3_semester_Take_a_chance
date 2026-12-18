@@ -1,8 +1,8 @@
-package app.dao;
-import app.entities.User;
-import app.utils.TransactionUtil;
-import jakarta.persistence.EntityManager;
 
+package app.dao;
+
+import app.entities.User;
+import jakarta.persistence.EntityManager;
 
 public class UserDAO {
 
@@ -13,7 +13,7 @@ public class UserDAO {
     }
 
     public User create(User user) {
-        TransactionUtil.execute(em, () -> em.persist(user));
+        em.persist(user);
         return user;
     }
 
@@ -22,22 +22,18 @@ public class UserDAO {
     }
 
     public User update(User user) {
-        return TransactionUtil.executeWithResult(
-                em,
-                () -> em.merge(user)
-        );
+        return em.merge(user);
     }
 
     public boolean remove(int id) {
-        return TransactionUtil.executeWithResult(em, () -> {
-            User user = em.find(User.class, id);
+        User user = em.find(User.class, id);
 
-            if (user == null) {
-                return false;
-            }
-            em.remove(user);
-            return true;
-        });
+        if (user == null) {
+            return false;
+        }
+
+        em.remove(user);
+        return true;
     }
 
     public User findByUsername(String username) {
@@ -51,6 +47,16 @@ public class UserDAO {
                 .orElse(null);
     }
 
+    public User findByEmail(String email) {
+        return em.createQuery(
+                        "SELECT u FROM User u WHERE u.email = :email",
+                        User.class
+                )
+                .setParameter("email", email)
+                .getResultStream()
+                .findFirst()
+                .orElse(null);
+    }
 
     public boolean existsByEmail(String email) {
         return em.createQuery(
@@ -69,5 +75,4 @@ public class UserDAO {
                 .setParameter("username", username)
                 .getSingleResult() > 0;
     }
-
 }

@@ -44,6 +44,12 @@ public class Game {
     private int goCount = 0;
 
 
+    @Column(name = "active_question_card_id")
+    private Long activeQuestionCardId;
+
+    @Column(nullable = false)
+    private boolean questionAnswered = false;
+
 
     public Player getCurrentPlayer() {
         if (players.isEmpty()) {

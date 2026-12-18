@@ -1,3 +1,4 @@
+
 package app.dtos;
 
 public record GameBoardDTO(

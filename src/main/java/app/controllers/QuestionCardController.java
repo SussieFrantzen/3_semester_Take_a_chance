@@ -35,7 +35,7 @@ public class QuestionCardController {
                 questionCardDAO.findAll().stream()
                         .map(card -> new QuestionCardDTO(
                                 card.getQuestion(),
-                                card.getAnswer(),
+                                card.getAnswers(),
                                 card.getDifficulty()
                         ))
                         .toList();
@@ -71,7 +71,7 @@ public class QuestionCardController {
 
         ctx.json(new QuestionCardDTO(
                 card.getQuestion(),
-                card.getAnswer(),
+                card.getAnswers(),
                 card.getDifficulty()
         ));
     }
@@ -128,7 +128,7 @@ public class QuestionCardController {
             List<QuestionCardDTO> response = cards.stream()
                     .map(card -> new QuestionCardDTO(
                             card.getQuestion(),
-                            card.getAnswer(),
+                            card.getAnswers(),
                             card.getDifficulty()
                     ))
                     .toList();

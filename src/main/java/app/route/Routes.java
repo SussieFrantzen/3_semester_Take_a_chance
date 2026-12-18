@@ -1,38 +1,57 @@
+
 package app.route;
 
 import app.dao.CardDeckDAO;
 import app.dao.QuestionCardDAO;
+import app.service.GameCreationService;
+import app.service.GameService;
+import app.service.PlayerProgressService;
+import app.service.GameSelectionService;
 import app.service.OpenAiQuestionCardService;
+
 import io.javalin.apibuilder.EndpointGroup;
+
 import static io.javalin.apibuilder.ApiBuilder.*;
 
 public class Routes {
 
-    private final GameRoute gameRoute = new GameRoute();
+    private GameRoute gameRoute;
 
-    private final UserRoute userRoute = new UserRoute();
+    private UserRoute userRoute = new UserRoute();
+    private DiceRoute diceRoute = new DiceRoute();
+    private CoinRoute coinRoute = new CoinRoute();
 
-    private final DiceRoute diceRoute = new DiceRoute();
-
-    private final CoinRoute coinRoute = new CoinRoute();
-    private final GameSelectionRoute gameSelectionRoute = new GameSelectionRoute();
-
-
-    private final QuestionCardRoute questionCardRoute;
+    private GameSelectionRoute gameSelectionRoute;
+    private QuestionCardRoute questionCardRoute;
 
     public Routes(
+            GameSelectionService gameSelectionService,
+            GameCreationService gameCreationService,
+            GameService gameService,
+            PlayerProgressService playerProgressService,
             QuestionCardDAO questionCardDAO,
             CardDeckDAO cardDeckDAO,
-            OpenAiQuestionCardService service) {
+            OpenAiQuestionCardService openAiService
+    ) {
+
+        gameRoute = new GameRoute(
+                gameCreationService,
+                gameService,
+                playerProgressService
+        );
+
+        gameSelectionRoute =
+                new GameSelectionRoute(gameSelectionService);
 
         questionCardRoute = new QuestionCardRoute(
                 questionCardDAO,
                 cardDeckDAO,
-                service
+                openAiService
         );
     }
 
     public EndpointGroup getRoutes() {
+
         return () -> {
 
             path("/games", gameRoute.getRoutes());
@@ -43,10 +62,11 @@ public class Routes {
 
             path("/coin", coinRoute.getRoutes());
 
-            path("/game-selection", gameSelectionRoute.getRoutes());
+            path("/game-selection",
+                    gameSelectionRoute.getRoutes());
 
-            path("/question-cards", questionCardRoute.getRoutes());
+            path("/question-cards",
+                    questionCardRoute.getRoutes());
         };
     }
 }
-

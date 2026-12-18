@@ -13,8 +13,21 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class MonkeyChallengeService {
 
-    private final Map<Long, ChallengeState> activeChallenges =
+    private static MonkeyChallengeService instance;
+
+    private Map<Long, ChallengeState> activeChallenges =
             new HashMap<>();
+
+    public static synchronized MonkeyChallengeService getInstance() {
+        if (instance == null) {
+            instance = new MonkeyChallengeService();
+        }
+
+        return instance;
+    }
+
+    private MonkeyChallengeService() {
+    }
 
     public synchronized ChallengeStatus startChallenge(
             Game game,

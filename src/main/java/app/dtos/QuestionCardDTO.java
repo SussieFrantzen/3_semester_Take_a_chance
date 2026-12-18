@@ -1,8 +1,10 @@
 package app.dtos;
 
+import java.util.List;
+
 public record QuestionCardDTO(
         String question,
-        String answer,
+        List<String> answers,
         String difficulty
 ) {
 }

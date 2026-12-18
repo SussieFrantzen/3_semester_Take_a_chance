@@ -24,6 +24,7 @@ public class UserRoute {
             post("/login", userController::login, Role.ANYONE);
             post("/logout", userController::logout, Role.AUTHENTICATED);
             get("/me", userController::getCurrentUser, Role.AUTHENTICATED);
+            patch("/me", userController::updateAge, Role.AUTHENTICATED);
         };
     }
 }

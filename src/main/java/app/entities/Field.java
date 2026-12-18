@@ -1,3 +1,4 @@
+
 package app.entities;
 
 import jakarta.persistence.*;
@@ -11,26 +12,24 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class Field {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     private String type;
 
-    private int xCoordinate;
+    private double xcoordinate;
 
-    private int yCoordinate;
+    private double ycoordinate;
 
     @ManyToOne
     @JoinColumn(name = "game_board_id")
     private GameBoard gameBoard;
 
-    public Field(String type, int xCoordinate, int yCoordinate) {
+    public Field(String type, double xcoordinate, double ycoordinate) {
         this.type = type;
-        this.xCoordinate = xCoordinate;
-        this.yCoordinate = yCoordinate;
+        this.xcoordinate = xcoordinate;
+        this.ycoordinate = ycoordinate;
     }
-
-
-
 }

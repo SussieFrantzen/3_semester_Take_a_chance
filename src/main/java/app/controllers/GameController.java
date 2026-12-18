@@ -1,5 +1,6 @@
 package app.controllers;
-
+import app.dtos.FieldDTO;
+import app.dtos.UserDTO;
 import app.entities.Game;
 import app.service.GameCreationService;
 import app.service.GameService;
@@ -7,33 +8,43 @@ import app.dtos.CreateGameRequest;
 import app.exeption.ApiException;
 import app.service.PlayerProgressService;
 import app.service.TurnResult;
+import app.service.AnswerResult;
 
 import io.javalin.http.Handler;
 import io.javalin.http.HttpStatus;
 import io.javalin.http.Context;
+//import app.service.MonkeyChallengeService;
+//import app.service.DrawResult;
 
+
+import java.util.List;
 import java.util.Map;
 
 public class GameController {
 
-    private final GameCreationService gameCreationService =
-            new GameCreationService();
+    private GameCreationService gameCreationService;
+    private GameService gameService;
+    private PlayerProgressService playerProgressService;
+    // private MonkeyChallengeService monkeyChallengeService;
 
-    private final GameService gameService =
-            new GameService();
 
-    private final PlayerProgressService playerProgressService =
-            new PlayerProgressService();
+    public GameController(
+            GameCreationService gameCreationService,
+            GameService gameService,
+            PlayerProgressService playerProgressService//,
+            //  MonkeyChallengeService monkeyChallengeService
+    ) {
+        this.gameCreationService = gameCreationService;
+        this.gameService = gameService;
+        this.playerProgressService = playerProgressService;
+        // this.monkeyChallengeService = monkeyChallengeService;
+    }
 
 
     // Opret et nyt spil
     public Handler createGame = ctx -> {
         try {
-            Integer userId = ctx.sessionAttribute("userId");
-
-            if (userId == null) {
-                throw new ApiException(401, "Du skal være logget ind.");
-            }
+            Integer userId = getAuthenticatedUserId(ctx);
 
             CreateGameRequest request =
                     ctx.bodyAsClass(CreateGameRequest.class);
@@ -46,15 +57,23 @@ public class GameController {
                     "gameBoardId", createdGame.getGameBoard().getId(),
                     "boardName", createdGame.getGameBoard().getBoardName(),
                     "currentPlayerIndex",
+
                     createdGame.getCurrentPlayerIndex(),
+
                     "players", createdGame.getPlayers().stream()
-                            .map(player -> Map.of(
-                                    "id", player.getId(),
-                                    "name", player.getName(),
-                                    "age", player.getAge(),
-                                    "position", player.getPosition(),
-                                    "points", player.getPoints()
-                            ))
+                            .map(player -> {
+                                Map<String, Object> playerMap = new java.util.HashMap<>();
+
+                                playerMap.put("id", player.getId());
+                                playerMap.put("name", player.getName());
+                                playerMap.put("age", player.getAge());
+                                playerMap.put("position", player.getPosition());
+                                playerMap.put("points", player.getPoints());
+                                playerMap.put("pieceId", player.getPieceId());
+                                playerMap.put("shieldOfDestiny", player.isShieldOfDestiny());
+
+                                return playerMap;
+                            })
                             .toList()
             );
 
@@ -63,56 +82,82 @@ public class GameController {
         } catch (ApiException e) {
             handleApiException(ctx, e);
 
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            e.printStackTrace();
 
             ctx.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .json(Map.of(
                             "error",
-                            "Oprettelsen af spillet blev afbrudt."
+                            "Kunne ikke oprette spillet."
                     ));
-
-        } catch (Exception e) {
-            ctx.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .json(Map.of("error", "Kunne ikke oprette spillet."));
         }
     };
 
-
-    // Hent et eksisterende spil
-    public Handler getGame = ctx -> {
+    public Handler getMyGames = ctx -> {
         try {
-            Long gameId = parseGameId(ctx);
-
-            Integer userId = ctx.sessionAttribute("userId");
-
-            if (userId == null) {
-                throw new ApiException(401, "Du skal være logget ind.");
-            }
-
-            Game game = gameService.getGameForUser(gameId, userId);
-
-            ctx.json(game);
-
+            Integer userId = getAuthenticatedUserId(ctx);
+            ctx.json(gameService.getGamesForUser(userId));
         } catch (ApiException e) {
             handleApiException(ctx, e);
         }
     };
 
 
+    public Handler getGame = ctx -> {
+        try {
+            Long gameId = parseGameId(ctx);
+            Integer userId = getAuthenticatedUserId(ctx);
+
+            Game game = gameService.getGameForUser(gameId, userId);
+
+            Map<String, Object> response = new java.util.HashMap<>();
+            response.put("id", game.getId());
+            response.put("gameBoardId", game.getGameBoard().getId());
+            response.put("boardName", game.getGameBoard().getBoardName());
+            response.put("currentPlayerIndex", game.getCurrentPlayerIndex());
+            response.put("activeQuestionCard", gameService.getPendingQuestion(gameId));
+            response.put("totalFields", game.getGameBoard().getFields().size());
+            response.put("fields",
+                    game.getGameBoard().getFields().stream()
+                            .map(field -> new FieldDTO(
+                                    field.getId(),
+                                    field.getType(),
+                                    field.getXcoordinate(),
+                                    field.getYcoordinate()
+                            ))
+                            .toList()
+            );
+            response.put("players", game.getPlayers().stream()
+                    .map(player -> {
+                        Map<String, Object> playerMap = new java.util.HashMap<>();
+
+                        playerMap.put("id", player.getId());
+                        playerMap.put("name", player.getName());
+                        playerMap.put("age", player.getAge());
+                        playerMap.put("position", player.getPosition());
+                        playerMap.put("points", player.getPoints());
+                        playerMap.put("pieceId", player.getPieceId());
+                        playerMap.put("shieldOfDestiny", player.isShieldOfDestiny());
+
+                        return playerMap;
+                    })
+                    .toList()
+            );
+
+            ctx.json(response);
+
+        } catch (ApiException e) {
+            handleApiException(ctx, e);
+        }
+    };
+
     // Udfør en spillers tur
     public Handler playTurn = ctx -> {
         try {
             Long gameId = parseGameId(ctx);
+            Integer userId = getAuthenticatedUserId(ctx); // Rettet til JWT!
 
-            Integer userId = ctx.sessionAttribute("userId");
-
-            if (userId == null) {
-                throw new ApiException(401, "Du skal være logget ind.");
-            }
-
-            TurnResult result =
-                    gameService.playGoOrBadLuck(gameId, userId);
+            TurnResult result = gameService.playGoOrBadLuck(gameId, userId);
 
             ctx.json(result);
 
@@ -127,11 +172,7 @@ public class GameController {
         try {
             Long gameId = parseGameId(ctx);
 
-            Integer userId = ctx.sessionAttribute("userId");
-
-            if (userId == null) {
-                throw new ApiException(401, "Du skal være logget ind.");
-            }
+            Integer userId = getAuthenticatedUserId(ctx);
 
             gameService.completeMonkeyChallenge(gameId, userId);
 
@@ -148,11 +189,7 @@ public class GameController {
         try {
             Long gameId = parseGameId(ctx);
 
-            Integer userId = ctx.sessionAttribute("userId");
-
-            if (userId == null) {
-                throw new ApiException(401, "Du skal være logget ind.");
-            }
+            Integer userId = getAuthenticatedUserId(ctx);
 
             gameService.completeCardAction(gameId, userId);
 
@@ -165,23 +202,18 @@ public class GameController {
 
 
     // Registrer at en spiller har spillet
+
     public Handler markPlayerAsPlayed = ctx -> {
         try {
             Long gameId = parseGameId(ctx);
-
-            Integer sessionUserId = ctx.sessionAttribute("userId");
-
-            if (sessionUserId == null) {
-                throw new ApiException(401, "Du skal være logget ind.");
-            }
-
-            Integer requestedUserId = parseUserId(ctx);
+            Integer sessionUserId = getAuthenticatedUserId(ctx);
+            Long playerId = parsePlayerId(ctx);
 
             gameService.getGameForUser(gameId, sessionUserId);
 
             playerProgressService.markAsPlayed(
                     gameId,
-                    requestedUserId
+                    playerId
             );
 
             ctx.status(HttpStatus.NO_CONTENT);
@@ -193,24 +225,19 @@ public class GameController {
 
 
     // Undersøg om en spiller har spillet før
+
     public Handler checkPlayerHasPlayed = ctx -> {
         try {
             Long gameId = parseGameId(ctx);
-
-            Integer sessionUserId = ctx.sessionAttribute("userId");
-
-            if (sessionUserId == null) {
-                throw new ApiException(401, "Du skal være logget ind.");
-            }
-
-            Integer requestedUserId = parseUserId(ctx);
+            Integer sessionUserId = getAuthenticatedUserId(ctx);
+            Long playerId = parsePlayerId(ctx);
 
             gameService.getGameForUser(gameId, sessionUserId);
 
             boolean hasPlayed =
                     playerProgressService.hasPlayedBefore(
                             gameId,
-                            requestedUserId
+                            playerId
                     );
 
             ctx.json(Map.of("hasPlayedBefore", hasPlayed));
@@ -219,6 +246,79 @@ public class GameController {
             handleApiException(ctx, e);
         }
     };
+
+
+    // Besvar et spørgsmål
+    public Handler submitQuestionAnswer = ctx -> {
+        try {
+            Long gameId = parseGameId(ctx);
+
+            Integer userId = getAuthenticatedUserId(ctx);
+
+            SubmitAnswerRequest request =
+                    ctx.bodyAsClass(SubmitAnswerRequest.class);
+
+            if (request == null
+                    || request.playerAnswer == null
+                    || request.playerAnswer.isBlank()) {
+
+                throw new ApiException(
+                        400,
+                        "Du skal indtaste et svar."
+                );
+            }
+
+            AnswerResult result =
+                    gameService.submitQuestionAnswer(
+                            gameId,
+                            userId,
+                            request.playerAnswer
+                    );
+
+            ctx.json(result);
+
+        } catch (ApiException e) {
+            handleApiException(ctx, e);
+        }
+    };
+
+
+    // Request-model til spillerens svar
+    public static class SubmitAnswerRequest {
+        public String playerAnswer;
+    }
+
+
+    // Hent autentificeret bruger fra JWT-filterets context attribute
+    private Integer getAuthenticatedUserId(Context ctx) {
+
+        UserDTO user = ctx.attribute("user");
+
+        if (user == null || user.getId() == null) {
+            throw new ApiException(
+                    401,
+                    "Du skal være logget ind."
+            );
+        }
+
+        return user.getId();
+    }
+
+
+    // Hent bruger-ID fra session
+    private Integer getSessionUserId(Context ctx) {
+
+        Integer userId = ctx.sessionAttribute("userId");
+
+        if (userId == null) {
+            throw new ApiException(
+                    401,
+                    "Du skal være logget ind."
+            );
+        }
+
+        return userId;
+    }
 
 
     private void handleApiException(Context ctx, ApiException e) {
@@ -231,19 +331,47 @@ public class GameController {
         try {
             return Long.parseLong(ctx.pathParam("gameId"));
 
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException | NullPointerException e) {
             throw new ApiException(400, "Ugyldigt spil-ID.");
         }
     }
 
 
-    // Henter og kontrollerer spillerens ID
-    private Integer parseUserId(Context ctx) {
+    private Long parsePlayerId(Context ctx) {
         try {
-            return Integer.parseInt(ctx.pathParam("userId"));
+            return Long.parseLong(ctx.pathParam("playerId"));
 
-        } catch (NumberFormatException e) {
-            throw new ApiException(400, "Ugyldigt bruger-ID.");
+        } catch (NumberFormatException | NullPointerException e) {
+            throw new ApiException(400, "Ugyldigt spiller-ID.");
         }
     }
+
+    public Handler saveGame = ctx -> {
+        try {
+            Long gameId = parseGameId(ctx);
+            Integer userId = getAuthenticatedUserId(ctx);
+
+            gameService.saveGameForUser(gameId, userId);
+            ctx.status(HttpStatus.NO_CONTENT);
+        } catch (ApiException e) {
+            handleApiException(ctx, e);
+        }
+    };
+
+
+    // Slet et brugeroprettet spil
+    public Handler deleteGame = ctx -> {
+        try {
+            Long gameId = parseGameId(ctx);
+            Integer userId = getAuthenticatedUserId(ctx);
+
+            gameService.deleteGameForUser(gameId, userId);
+
+            ctx.status(HttpStatus.NO_CONTENT);
+
+        } catch (ApiException e) {
+            handleApiException(ctx, e);
+        }
+    };
+
 }

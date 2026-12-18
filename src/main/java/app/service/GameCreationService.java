@@ -1,7 +1,9 @@
+
 package app.service;
 
-import app.config.HibernateConfig;
 import app.dao.GameBoardDAO;
+import app.dao.GameDAO;
+import app.dao.PlayerDAO;
 import app.dao.QuestionCardDAO;
 import app.dao.UserDAO;
 import app.dtos.CreateGameRequest;
@@ -12,6 +14,7 @@ import app.entities.Player;
 import app.entities.QuestionCard;
 import app.entities.User;
 import app.exeption.ApiException;
+import app.utils.TransactionUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 
@@ -26,25 +29,25 @@ public class GameCreationService {
     private static final int MAX_QUESTION_CARDS = 200;
     private static final int CARDS_PER_GENERATION = 10;
 
-    private final EntityManagerFactory emf =
-            HibernateConfig.getEntityManagerFactory();
-
-    private final GameBoardDAO gameBoardDAO = new GameBoardDAO();
-    private final QuestionCardDAO questionCardDAO =
-            new QuestionCardDAO();
+    private final EntityManagerFactory emf;
 
     private final AgeGroupService ageGroupService =
             new AgeGroupService();
 
-    private final OpenAiQuestionCardService aiService =
-            new OpenAiQuestionCardService(questionCardDAO);
+    public GameCreationService(EntityManagerFactory emf) {
+        this.emf = emf;
+    }
 
-
-
-    public Game createGame(Integer userId, CreateGameRequest request) throws IOException, InterruptedException {
+    public Game createGame(
+            Integer userId,
+            CreateGameRequest request
+    ) {
 
         if (userId == null) {
-            throw new ApiException(401, "Du skal være logget ind.");
+            throw new ApiException(
+                    401,
+                    "Du skal være logget ind."
+            );
         }
 
         if (request == null || request.gameBoardId() == null) {
@@ -56,106 +59,105 @@ public class GameCreationService {
 
         validatePlayers(request.players());
 
-
-        User user;
-        GameBoard board;
-
         try (EntityManager em = emf.createEntityManager()) {
 
+            // Alle DAO'er bruger samme EntityManager.
             UserDAO userDAO = new UserDAO(em);
+            GameBoardDAO gameBoardDAO = new GameBoardDAO(em);
+            GameDAO gameDAO = new GameDAO(em);
+            PlayerDAO playerDAO = new PlayerDAO(em);
+            QuestionCardDAO questionCardDAO =
+                    new QuestionCardDAO(em);
 
-            user = userDAO.findById(userId);
+            OpenAiQuestionCardService aiService =
+                    new OpenAiQuestionCardService(questionCardDAO);
 
-            if (user == null) {
-                throw new ApiException(
-                        404,
-                        "Brugeren blev ikke fundet."
+            return TransactionUtil.executeWithResult(em, () -> {
+
+                // Find brugeren.
+                User user = userDAO.findById(userId);
+
+                if (user == null) {
+                    throw new ApiException(
+                            404,
+                            "Brugeren blev ikke fundet."
+                    );
+                }
+
+                // Find spillepladen.
+                GameBoard board = gameBoardDAO
+                        .findById(request.gameBoardId())
+                        .orElseThrow(() -> new ApiException(
+                                404,
+                                "Den valgte spilleplade blev ikke fundet."
+                        ));
+
+                CardDeck deck = board.getCardDeck();
+
+                if (deck == null || deck.getId() == null) {
+                    throw new ApiException(
+                            409,
+                            "Den valgte spilleplade mangler en kortbunke."
+                    );
+                }
+
+                if (board.getSubject() == null
+                        || board.getSubject().isBlank()) {
+                    throw new ApiException(
+                            409,
+                            "Spillepladen mangler et emne."
+                    );
+                }
+
+                // Sørg for spørgsmål til alle aldersgrupper.
+                prepareQuestionCards(
+                        board,
+                        deck,
+                        request.players(),
+                        questionCardDAO,
+                        aiService
                 );
-            }
 
-            board = em.find(
-                    GameBoard.class,
-                    request.gameBoardId()
-            );
+                // Opret spillet.
+                Game game = new Game();
 
-            if (board == null) {
-                throw new ApiException(
-                        404,
-                        "Den valgte spilleplade blev ikke fundet."
-                );
-            }
+                game.setUser(user);
+                game.setGameBoard(board);
+                game.setCurrentPlayerIndex(0);
+                game.setGoCount(0);
 
-            if (board.getCardDeck() != null) {
-                board.getCardDeck().getId();
-            }
-        }
+                // Opret spillerne.
+                for (CreateGameRequest.CreatePlayerRequest playerRequest
+                        : request.players()) {
 
+                    Player player = new Player(
+                            playerRequest.name().trim(),
+                            playerRequest.age(),
+                            null
+                    );
 
-        CardDeck deck = board.getCardDeck();
+                    player.setPieceId(playerRequest.pieceId());
 
-        if (deck == null || deck.getId() == null) {
-            throw new ApiException(
-                    409,
-                    "Den valgte spilleplade mangler en kortbunke."
-            );
-        }
+                    game.addPlayer(player);
+                }
 
-        if (board.getSubject() == null
-                || board.getSubject().isBlank()) {
-            throw new ApiException(
-                    409,
-                    "Spillepladen mangler et emne."
-            );
-        }
+                // Gem spillet.
+                Game savedGame = gameDAO.create(game);
 
+                // Initialiser relationer inden EntityManager lukkes.
+                savedGame.getPlayers().size();
+                savedGame.getGameBoard().getBoardName();
+                savedGame.getGameBoard().getGameName().getName();
 
-        prepareQuestionCards(board, deck, request.players());
-
-
-        Game game = new Game();
-        game.setUser(user);
-        game.setGameBoard(board);
-        game.setCurrentPlayerIndex(0);
-        game.setGoCount(0);
-
-        for (CreateGameRequest.CreatePlayerRequest playerRequest
-                : request.players()) {
-
-            Player player = new Player(
-                    playerRequest.name().trim(),
-                    playerRequest.age(),
-                    null
-            );
-
-            game.addPlayer(player);
-        }
-
-        EntityManager em = emf.createEntityManager();
-
-        try {
-            em.getTransaction().begin();
-            Game savedGame = em.merge(game);
-            em.getTransaction().commit();
-            savedGame.getPlayers().size();
-            savedGame.getGameBoard().getBoardName();
-            savedGame.getGameBoard().getGameName().getName();
-
-            return savedGame;
-
-        } catch (RuntimeException e) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw e;
-
-        } finally {
-            em.close();
+                return savedGame;
+            });
         }
     }
 
     private void validatePlayers(
             List<CreateGameRequest.CreatePlayerRequest> players
     ) {
+
         if (players == null || players.isEmpty()) {
             throw new ApiException(
                     400,
@@ -171,9 +173,11 @@ public class GameCreationService {
         }
 
         for (CreateGameRequest.CreatePlayerRequest player : players) {
+
             if (player == null
                     || player.name() == null
                     || player.name().isBlank()) {
+
                 throw new ApiException(
                         400,
                         "Alle spillere skal have et navn."
@@ -199,8 +203,10 @@ public class GameCreationService {
     private void prepareQuestionCards(
             GameBoard board,
             CardDeck deck,
-            List<CreateGameRequest.CreatePlayerRequest> players
-    ) throws IOException, InterruptedException {
+            List<CreateGameRequest.CreatePlayerRequest> players,
+            QuestionCardDAO questionCardDAO,
+            OpenAiQuestionCardService aiService
+    ) {
 
         Set<String> preparedAgeGroups = new HashSet<>();
 
@@ -209,6 +215,7 @@ public class GameCreationService {
             String ageGroup =
                     ageGroupService.getAgeGroup(player.age());
 
+            // Undgå flere genereringer til samme aldersgruppe.
             if (!preparedAgeGroups.add(ageGroup)) {
                 continue;
             }
@@ -229,12 +236,31 @@ public class GameCreationService {
                         MAX_QUESTION_CARDS - existingCount
                 );
 
-                aiService.generateAndSaveCards(
-                        board.getSubject(),
-                        ageGroup,
-                        deck,
-                        amountToGenerate
-                );
+                try {
+                    aiService.generateAndSaveCards(
+                            board.getSubject(),
+                            ageGroup,
+                            deck,
+                            amountToGenerate
+                    );
+
+                } catch (InterruptedException e) {
+
+                    Thread.currentThread().interrupt();
+
+                    throw new ApiException(
+                            503,
+                            "Genereringen af spørgsmål blev afbrudt."
+                    );
+
+                } catch (IOException e) {
+                    e.printStackTrace(); // Viser den præcise årsag i konsollen!
+                    throw new ApiException(
+                            503,
+                            "Der opstod en fejl under genereringen af spørgsmål."
+                    );
+                }
+
 
                 cards = questionCardDAO.findByDeckAndAgeGroup(
                         deck.getId(),

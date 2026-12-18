@@ -37,7 +37,7 @@ public class UserController {
                 ctx.bodyAsClass(LoginRequest.class);
 
         UserDTO user = userService.login(
-                request.username,
+                request.email,
                 request.password
         );
 
@@ -80,8 +80,32 @@ public class UserController {
         ctx.json(user);
     }
 
+    public void updateAge(Context ctx) {
+
+        UserDTO user = ctx.attribute("user");
+
+        if (user == null) {
+            throw new ApiException(
+                    401,
+                    "Du skal være logget ind."
+            );
+        }
+
+        UpdateAgeRequest request =
+                ctx.bodyAsClass(UpdateAgeRequest.class);
+
+        UserDTO updatedUser = userService.updateAge(
+                user.getId(),
+                request.age
+        );
+
+        ctx.json(updatedUser);
+    }
+
+
+
     public static class LoginRequest {
-        public String username;
+        public String email;
         public String password;
     }
 
@@ -89,5 +113,9 @@ public class UserController {
         public String username;
         public String password;
         public String email;
+    }
+
+    public static class UpdateAgeRequest {
+        public Integer age;
     }
 }

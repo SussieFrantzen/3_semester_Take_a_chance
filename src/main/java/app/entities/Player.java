@@ -43,6 +43,8 @@ public class Player {
     @Column(nullable = false)
     private boolean hasPlayedBefore = false;
 
+    @Column(name = "piece_id", nullable = true)
+    private String pieceId;
 
     public Player(String name, int age, User user) {
         this.name = name;

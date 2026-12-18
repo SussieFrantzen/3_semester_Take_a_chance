@@ -1,5 +1,5 @@
+
 package app.service;
-import app.config.HibernateConfig;
 import app.dao.UserDAO;
 import app.dtos.CreateGameRequest;
 import app.entities.GameBoard;
@@ -15,34 +15,42 @@ import java.util.stream.Collectors;
 
 public class UserGameService {
 
-    private final EntityManagerFactory emf =
-            HibernateConfig.getEntityManagerFactory();
+    private EntityManagerFactory emf;
+    private GameCreationService gameCreationService;
 
-
-    private final GameCreationService gameCreationService =
-            new GameCreationService();
+    public UserGameService(
+            EntityManagerFactory emf,
+            GameCreationService gameCreationService
+    ) {
+        this.emf = emf;
+        this.gameCreationService = gameCreationService;
+    }
 
 
     private void validateUserExists(Integer userId) {
+
         try (EntityManager em = emf.createEntityManager()) {
+
             UserDAO userDAO = new UserDAO(em);
 
             if (userDAO.findById(userId) == null) {
                 throw new ApiException(
-                        404, "Brugeren blev ikke fundet.");
+                        404,
+                        "Brugeren blev ikke fundet."
+                );
             }
         }
     }
 
-
-
     public app.entities.Game createGame(
             Integer userId,
             CreateGameRequest request
-    ) throws java.io.IOException, InterruptedException {
+    ) {
 
         if (userId == null) {
-            throw new ApiException(401, "Du skal være logget ind."
+            throw new ApiException(
+                    401,
+                    "Du skal være logget ind."
             );
         }
 
@@ -52,8 +60,8 @@ public class UserGameService {
                     "Du skal vælge en spilleplade."
             );
         }
-        validateUserExists(userId);
 
+        validateUserExists(userId);
 
         try (EntityManager em = emf.createEntityManager()) {
 
@@ -91,6 +99,7 @@ public class UserGameService {
     public List<Map<String, Object>> getAvailableGames(
             Integer userId
     ) {
+
         if (userId == null) {
             throw new ApiException(
                     401,
@@ -109,22 +118,27 @@ public class UserGameService {
                     .getResultList()
                     .stream()
                     .map(board -> {
+
                         Map<String, Object> result =
                                 new LinkedHashMap<>();
 
                         result.put("id", board.getId());
+
                         result.put(
                                 "boardName",
                                 board.getBoardName()
                         );
+
                         result.put(
                                 "subject",
                                 board.getSubject()
                         );
+
                         result.put(
                                 "boardLength",
                                 board.getBoardLength()
                         );
+
                         result.put(
                                 "gameName",
                                 board.getGameName() == null
@@ -137,4 +151,51 @@ public class UserGameService {
                     .collect(Collectors.toList());
         }
     }
+
+    public List<Map<String, Object>> getUserGames(Integer userId) {
+
+        if (userId == null) {
+            throw new ApiException(401, "Du skal være logget ind.");
+        }
+
+        validateUserExists(userId);
+
+        try (EntityManager em = emf.createEntityManager()) {
+
+            List<app.entities.Game> games = em.createQuery("""
+                    SELECT DISTINCT g
+                    FROM Game g
+                    JOIN FETCH g.gameBoard
+                    LEFT JOIN FETCH g.players
+                    WHERE g.user.id = :userId
+                    ORDER BY g.id DESC
+                    """, app.entities.Game.class)
+                    .setParameter("userId", userId)
+                    .getResultList();
+
+            return games.stream()
+                    .map(game -> {
+                        Map<String, Object> result = new LinkedHashMap<>();
+                        result.put("id", game.getId());
+                        result.put("gameBoardId", game.getGameBoard().getId());
+                        result.put("boardName", game.getGameBoard().getBoardName());
+                        result.put("subject", game.getGameBoard().getSubject());
+                        result.put("currentPlayerIndex", game.getCurrentPlayerIndex());
+                        result.put("players", game.getPlayers().stream()
+                                .map(player -> Map.of(
+                                        "id", player.getId(),
+                                        "name", player.getName(),
+                                        "age", player.getAge(),
+                                        "position", player.getPosition(),
+                                        "points", player.getPoints()
+                                ))
+                                .toList()
+                        );
+                        return result;
+                    })
+                    .collect(Collectors.toList());
+        }
+    }
+
+
 }

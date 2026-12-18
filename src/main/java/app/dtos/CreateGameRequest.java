@@ -9,7 +9,8 @@ public record CreateGameRequest(
 
     public record CreatePlayerRequest(
             String name,
-            int age
+            int age,
+            String pieceId
     ) {
     }
 }

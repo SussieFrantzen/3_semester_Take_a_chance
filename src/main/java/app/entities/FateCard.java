@@ -16,6 +16,7 @@ public class FateCard {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "card_deck_id", nullable = false)
     private CardDeck cardDeck;
