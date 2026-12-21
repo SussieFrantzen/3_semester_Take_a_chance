@@ -17,7 +17,7 @@ public class Main {
 
         var app = serverConfig.createServer();
 
-        app.start(7070);
+        app.start(7072);
 
         System.out.println(
                 "Server startet på http://localhost:7070"
