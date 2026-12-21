@@ -85,7 +85,7 @@ public class ServerConfig {
 
             config.bundledPlugins.enableCors(cors -> {
                 cors.addRule(rule ->
-                        rule.allowHost("http://localhost:5175")
+                        rule.allowHost("http://localhost:7070")
                 );
             });
 
